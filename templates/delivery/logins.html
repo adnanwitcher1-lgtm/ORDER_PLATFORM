@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Logins{% endblock %}
+{% block page_title %}Manual logins{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+    Account par proxy assign ho to <strong>Login now</strong> dabao. Chrome us proxy ke IP se khulega — email/password daalo,
+    captcha haath se solve karo. Login hote hi system khud detect kar ke save kar dega aur window band kar dega.
+    <strong>Window khud band mat karo.</strong>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Email</th><th>Proxy</th><th>Status</th><th>Login</th><th></th></tr></thead>
+            <tbody id="rows">
+                {% for a in rows %}
+                <tr data-id="{{ a.pk }}">
+                    <td>{{ a.email }}</td>
+                    <td>{{ a.proxy|default:"—" }}</td>
+                    <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
+                    <td><span class="js-state muted">{{ states|default_if_none:"" }}</span></td>
+                    <td class="actions">
+                        {% if can_manage and a.proxy %}
+                        <form method="post" action="{% url 'delivery:account_login' a.pk %}">
+                            {% csrf_token %}<button class="btn btn-success btn-sm">Login now</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="empty-state">Koi account nahi.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function poll() {
+    fetch("{% url 'delivery:login_status' %}").then(function (r) { return r.json(); }).then(function (d) {
+        document.querySelectorAll("#rows tr[data-id]").forEach(function (row) {
+            var cell = row.querySelector(".js-state");
+            var s = d.states[row.dataset.id];
+            if (!s) { cell.textContent = ""; return; }
+            cell.textContent = s === "waiting" ? "login ka intezar..." : s;
+            cell.className = "js-state " + (s === "done" ? "badge badge-active" : s === "failed" ? "badge badge-disabled" : "muted");
+        });
+    }).catch(function () {});
+}
+setInterval(poll, 3000);
+</script>
+{% endblock %}

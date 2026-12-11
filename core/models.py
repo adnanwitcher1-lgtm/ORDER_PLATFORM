@@ -44,6 +44,24 @@ class SiteSettings(models.Model):
         "Read notifications retention (days)", default=90,
         validators=[MinValueValidator(7), MaxValueValidator(3650)],
     )
+    delivery_enabled = models.BooleanField(
+        "Delivery engine on", default=False, blank=True,
+        help_text="When off, no new subscribers are sent. Orders and monitoring keep working.",
+    )
+    delivery_daily_cap = models.PositiveIntegerField(
+        "Subscriptions per account per day", default=60, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(200)],
+        help_text="Above ~100 YouTube starts refusing. 40-60 is safe.",
+    )
+    delivery_concurrency = models.PositiveSmallIntegerField(
+        "Parallel browsers", default=3, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+        help_text="Each browser needs roughly 300-450 MB RAM.",
+    )
+    delivery_max_attempts = models.PositiveSmallIntegerField(
+        "Retries per assignment", default=3, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+    )
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,

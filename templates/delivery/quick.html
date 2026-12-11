@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Quick subscribe{% endblock %}
+{% block page_title %}Quick subscribe{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+    Channel link do aur batao kitne subscriber chahiye. Counter 0 se target tak chalta hai, poora hone par <strong>Done</strong>.
+    Usable accounts: <strong>{{ available }}</strong>
+</div>
+
+{% if can_manage %}
+<div class="card section-gap">
+    <div class="card-body">
+        <form method="post" action="{% url 'delivery:quick_start' %}" id="quickForm">
+            {% csrf_token %}
+            <div id="rows">
+                <div class="inline-form section-gap">
+                    <input type="text" name="url" class="input" placeholder="https://www.youtube.com/@channel" style="flex:1">
+                    <input type="number" name="count" class="input" value="10" min="1" max="200" style="width:110px">
+                </div>
+            </div>
+
+            <div class="inline-form section-gap" style="gap:14px;flex-wrap:wrap">
+                <label>Mode
+                    <select name="mode" class="input">
+                        <option value="subscribe">Sirf subscribe</option>
+                        <option value="watch_subscribe">Watch + subscribe</option>
+                        <option value="like_subscribe">Like + subscribe</option>
+                        <option value="full">Like + watch + subscribe</option>
+                    </select>
+                </label>
+                <label>Source
+                    <select name="source" class="input">
+                        <option value="videos">Videos</option>
+                        <option value="shorts">Shorts</option>
+                        <option value="auto">Dono</option>
+                    </select>
+                </label>
+                <label>Watch duration (sec)
+                    <input type="number" name="duration" class="input" value="30" min="5" max="1800" style="width:100px">
+                </label>
+                <label>Videos per channel
+                    <input type="number" name="video_limit" class="input" value="1" min="1" max="20" style="width:90px">
+                </label>
+                <label class="check-row"><input type="checkbox" name="do_comment" class="checkbox"> Comment</label>
+                <label class="check-row"><input type="checkbox" name="sequential" class="checkbox" checked> Sequential</label>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-light" id="addRow">+ Add channel</button>
+                <button class="btn btn-success" {% if running %}disabled{% endif %}>Start</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div id="cards">
+{% for c in campaigns %}
+    <div class="card section-gap">
+        <div class="card-header header-row">
+            <div>
+                <h3>{{ c.channel_title|default:c.channel_url }}</h3>
+                <small class="muted">{{ c.baseline_subs }} subscribers tha → ab {{ c.expected_subs }}</small>
+            </div>
+            <span class="badge badge-{% if c.status == 'done' %}active{% elif c.status == 'cancelled' %}disabled{% else %}warming{% endif %}">{{ c.get_status_display }}</span>
+        </div>
+        <div class="card-body">
+            <div class="progress"><div class="progress-bar {% if c.status == 'done' %}done{% endif %}" style="width: {% widthratio c.done_count c.target_count 100 %}%"></div></div>
+            <p class="progress-text"><strong>{{ c.done_count }}</strong> / {{ c.target_count }} {% if c.status == 'done' %}— Done{% endif %}</p>
+            <table class="table">
+                <tbody>
+                {% for j in c.jobs.all %}
+                    <tr><td>{{ j.account.email }}</td><td><span class="badge badge-{{ j.status }}">{{ j.get_status_display }}</span></td><td><small class="muted">{{ j.result|default:j.error|truncatechars:60 }}</small></td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% if can_manage and c.status == 'running' %}
+            <form method="post" action="{% url 'delivery:quick_cancel' c.pk %}">{% csrf_token %}<button class="btn btn-danger btn-sm">Cancel</button></form>
+            {% endif %}
+        </div>
+    </div>
+{% empty %}
+    <div class="card"><div class="empty-state">Abhi koi campaign nahi.</div></div>
+{% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById("addRow").addEventListener("click", function () {
+    var rows = document.getElementById("rows");
+    var row = rows.firstElementChild.cloneNode(true);
+    row.querySelector("input[name=url]").value = "";
+    rows.appendChild(row);
+    row.querySelector("input[name=url]").focus();
+});
+
+(function () {
+    function refresh() {
+        fetch("{% url 'delivery:quick_status' %}").then(function (r) { return r.json(); }).then(function (d) {
+            var box = document.getElementById("cards");
+            box.innerHTML = "";
+            d.rows.forEach(function (c) {
+                var card = document.createElement("div");
+                card.className = "card section-gap";
+                var head = document.createElement("div");
+                head.className = "card-header header-row";
+                var left = document.createElement("div");
+                var h3 = document.createElement("h3"); h3.textContent = c.title; left.appendChild(h3);
+                var sub = document.createElement("small"); sub.className = "muted";
+                sub.textContent = c.baseline + " subscribers tha → ab " + c.now; left.appendChild(sub);
+                head.appendChild(left);
+                var badge = document.createElement("span");
+                badge.className = "badge badge-" + (c.status === "done" ? "active" : c.status === "cancelled" ? "disabled" : "warming");
+                badge.textContent = c.status; head.appendChild(badge);
+                card.appendChild(head);
+
+                var body = document.createElement("div");
+                body.className = "card-body";
+                var prog = document.createElement("div"); prog.className = "progress";
+                var bar = document.createElement("div");
+                bar.className = "progress-bar" + (c.status === "done" ? " done" : "");
+                bar.style.width = Math.min(100, Math.round(c.done * 100 / c.target)) + "%";
+                prog.appendChild(bar); body.appendChild(prog);
+                var txt = document.createElement("p"); txt.className = "progress-text";
+                txt.innerHTML = "<strong>" + c.done + "</strong> / " + c.target + (c.status === "done" ? " — Done" : "");
+                body.appendChild(txt);
+
+                var table = document.createElement("table"); table.className = "table";
+                var tbody = document.createElement("tbody");
+                c.jobs.forEach(function (j) {
+                    var tr = document.createElement("tr");
+                    var td1 = document.createElement("td"); td1.textContent = j.email; tr.appendChild(td1);
+                    var td2 = document.createElement("td");
+                    var b2 = document.createElement("span"); b2.className = "badge badge-" + j.status; b2.textContent = j.status;
+                    td2.appendChild(b2); tr.appendChild(td2);
+                    var td3 = document.createElement("td");
+                    var s3 = document.createElement("small"); s3.className = "muted";
+                    s3.textContent = (j.result || j.error || "").slice(0, 200); td3.appendChild(s3); tr.appendChild(td3);
+                    tbody.appendChild(tr);
+                });
+                table.appendChild(tbody); body.appendChild(table);
+                card.appendChild(body);
+                box.appendChild(card);
+            });
+        }).catch(function () {});
+    }
+    refresh();
+    setInterval(refresh, 4000);
+})();
+</script>
+{% endblock %}

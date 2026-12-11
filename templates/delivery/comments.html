@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Comments{% endblock %}
+{% block page_title %}Comment pool{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card stat-blue"><span class="stat-label">Total</span><span class="stat-value">{{ total }}</span></div>
+    <div class="stat-card stat-green"><span class="stat-label">Active</span><span class="stat-value">{{ active }}</span></div>
+</div>
+
+{% if can_manage %}
+<div class="card section-gap">
+    <div class="card-body">
+        <form method="post" action="{% url 'delivery:comment_import' %}" class="section-gap">
+            {% csrf_token %}
+            <div class="form-group">
+                <label>Bulk import — ek comment per line (duplicate skip honge)</label>
+                <textarea name="text" class="input" rows="5"></textarea>
+            </div>
+            <button class="btn btn-primary">Import</button>
+        </form>
+        <form method="post" action="{% url 'delivery:comment_add' %}" class="inline-form">
+            {% csrf_token %}
+            <input type="text" name="text" class="input" placeholder="Naya comment" maxlength="300" style="flex:1">
+            <button class="btn btn-light">Add</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<form method="get" class="toolbar">
+    <div class="filters">
+        <input type="text" name="q" value="{{ q }}" class="input" placeholder="Search comment">
+        <button class="btn btn-primary">Search</button>
+    </div>
+</form>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Comment</th><th>Used</th><th>Last used</th><th>Active</th><th></th></tr></thead>
+            <tbody>
+                {% for c in page_obj %}
+                <tr>
+                    <td>{{ c.text }}</td>
+                    <td>{{ c.used_count }}</td>
+                    <td>{{ c.last_used_at|date:"d M H:i"|default:"-" }}</td>
+                    <td><span class="badge badge-{% if c.active %}active{% else %}disabled{% endif %}">{% if c.active %}On{% else %}Off{% endif %}</span></td>
+                    <td class="actions">
+                        {% if can_manage %}
+                        <form method="post" action="{% url 'delivery:comment_toggle' c.pk %}">{% csrf_token %}<button class="btn btn-light btn-sm">{% if c.active %}Off{% else %}On{% endif %}</button></form>
+                        <form method="post" action="{% url 'delivery:comment_delete' c.pk %}" data-confirm="Delete?">{% csrf_token %}<button class="btn btn-danger btn-sm">Delete</button></form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="empty-state">Pool khali hai. Import karo.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% include "includes/pagination.html" %}
+{% endblock %}

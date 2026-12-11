@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% block title %}Subscriber Pool{% endblock %}
+{% block page_title %}Subscriber Pool{% endblock %}
+
+{% block content %}
+<div class="alert {% if enabled %}alert-success{% else %}alert-warning{% endif %}">
+    Delivery engine is <strong>{% if enabled %}ON{% else %}OFF{% endif %}</strong>.
+    {% if can_manage %}
+    <form method="post" action="{% url 'delivery:toggle_engine' %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-sm {% if enabled %}btn-warning{% else %}btn-success{% endif %}">
+            {% if enabled %}Pause engine{% else %}Start engine{% endif %}
+        </button>
+    </form>
+    <form method="post" action="{% url 'delivery:dispatch_now' %}" style="display:inline">
+        {% csrf_token %}<button class="btn btn-light btn-sm">Dispatch now</button>
+    </form>
+    <a href="{% url 'delivery:quick' %}" class="btn btn-success btn-sm">Quick subscribe</a>
+    {% endif %}
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card stat-blue"><span class="stat-label">Accounts</span><span class="stat-value">{{ total }}</span></div>
+    <div class="stat-card stat-green"><span class="stat-label">Active</span><span class="stat-value">{{ counts.active|default:0 }}</span></div>
+    <div class="stat-card stat-amber"><span class="stat-label">Warming up</span><span class="stat-value">{{ counts.warming|default:0 }}</span></div>
+    <div class="stat-card stat-red"><span class="stat-label">Suspended / needs human</span><span class="stat-value">{{ counts.suspended|default:0 }} / {{ counts.needs_human|default:0 }}</span></div>
+</div>
+
+{% if can_manage %}
+<details class="card section-gap">
+    <summary class="card-header"><h3 style="display:inline">Import accounts &amp; proxies</h3></summary>
+    <div class="card-body">
+        <form method="post" action="{% url 'delivery:import_accounts' %}" class="section-gap">
+            {% csrf_token %}
+            <div class="form-group">
+                <label>One account per line: <code>email:password</code> or <code>email:password:totp_seed</code></label>
+                <textarea name="text" class="input" rows="6" placeholder="ali1@gmail.com:MyPass123&#10;ali2@gmail.com:MyPass456:JBSWY3DPEHPK3PXP"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Warm-up hours (0 = skip)</label>
+                <input type="number" name="warmup_hours" class="input" value="48" min="0" max="240">
+            </div>
+            <div class="form-group">
+                <label>Daily cap per account</label>
+                <input type="number" name="daily_cap" class="input" value="60" min="1" max="200">
+            </div>
+            <button class="btn btn-primary">Import accounts</button>
+        </form>
+
+        <form method="post" action="{% url 'delivery:import_proxies' %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label>One per line: <code>host:port:username:password</code> (optional: <code>:::country:timezone</code>)</label>
+                <textarea name="text" class="input" rows="4" placeholder="gate.example.com:8000:user:pass"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Max accounts per proxy</label>
+                <input type="number" name="max_accounts" class="input" value="2" min="1" max="10">
+            </div>
+            <button class="btn btn-primary">Import proxies</button>
+        </form>
+        <small class="muted">Residential proxies. Datacenter proxies Google jaldi pakadta hai.</small>
+    </div>
+</details>
+{% endif %}
+
+<div class="toolbar">
+    <form method="get" class="filters">
+        <input type="text" name="q" value="{{ q }}" class="input" placeholder="Search email or proxy">
+        <select name="status" class="input">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="warming">Warming up</option>
+            <option value="needs_human">Needs human</option>
+            <option value="suspended">Suspended</option>
+            <option value="disabled">Disabled</option>
+        </select>
+        <button class="btn btn-primary">Filter</button>
+    </form>
+    {% if can_manage %}<a href="{% url 'delivery:account_add' %}" class="btn btn-success">+ Add account</a>{% endif %}
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Email</th><th>Proxy</th><th>Today</th><th>Status</th><th>Last error</th><th></th></tr></thead>
+            <tbody>
+                {% for a in page_obj %}
+                <tr>
+                    <td>{{ a.email }}</td>
+                    <td>
+                        {% if can_manage %}
+                        <form method="post" action="{% url 'delivery:account_proxy' a.pk %}">
+                            {% csrf_token %}
+                            <select name="proxy" class="input" onchange="this.form.submit()" style="min-width:130px">
+                                <option value="">— none —</option>
+                                {% for p in free_proxies %}
+                                <option value="{{ p.pk }}" {% if a.proxy_id == p.pk %}selected{% endif %}>{{ p.host }}:{{ p.port }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                        {% else %}{{ a.proxy.host|default:"-" }}{% endif %}
+                    </td>
+                    <td>{{ a.subs_today }}/{{ a.daily_cap }}</td>
+                    <td><span class="badge badge-{{ a.status }}">{{ a.get_status_display }}</span></td>
+                    <td><small class="muted">{{ a.last_error|truncatechars:60 }}</small></td>
+                    <td class="actions">
+                        <button class="btn btn-light btn-sm" onclick="checkIp({{ a.pk }})">IP</button>
+                        <button class="btn btn-light btn-sm" onclick="checkLogin({{ a.pk }})">Login test</button>
+                        {% if can_manage %}
+                        <a href="{% url 'delivery:account_edit' a.pk %}" class="btn btn-primary btn-sm">Edit</a>
+                        <form method="post" action="{% url 'delivery:account_status' a.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="status" value="{% if a.status == 'disabled' %}active{% else %}disabled{% endif %}">
+                            <button class="btn btn-light btn-sm">{% if a.status == 'disabled' %}Enable{% else %}Disable{% endif %}</button>
+                        </form>
+                        <form method="post" action="{% url 'delivery:account_delete' a.pk %}" data-confirm="Delete {{ a.email }}?">
+                            {% csrf_token %}<button class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="empty-state">No accounts yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% include "includes/pagination.html" %}
+
+{% if can_manage %}
+<div class="card section-gap">
+    <div class="card-header header-row">
+        <h3>Proxies</h3>
+        <div style="display:flex;gap:8px;align-items:center">
+            <form method="post" action="{% url 'delivery:proxy_test' %}">{% csrf_token %}<button class="btn btn-light btn-sm">Test all proxies</button></form>
+            <a href="{% url 'delivery:proxy_add' %}" class="btn btn-success btn-sm">+ Add proxy</a>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Label</th><th>Server</th><th>Country</th><th>Used</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                {% for p in proxies %}
+                <tr>
+                    <td>{{ p.label|default:"-" }}</td>
+                    <td>{{ p.host }}:{{ p.port }} ({{ p.protocol }})</td>
+                    <td>{{ p.country|default:"-" }}</td>
+                    <td>{{ p.used }}/{{ p.max_accounts }}</td>
+                    <td><span class="badge badge-{% if p.status == 'active' %}active{% else %}disabled{% endif %}">{{ p.get_status_display }}</span></td>
+                    <td class="actions">
+                        <a href="{% url 'delivery:proxy_edit' p.pk %}" class="btn btn-primary btn-sm">Edit</a>
+                        <form method="post" action="{% url 'delivery:proxy_toggle' p.pk %}">
+                            {% csrf_token %}
+                            <button class="btn btn-light btn-sm">{% if p.status == 'active' %}Disable{% else %}Enable{% endif %}</button>
+                        </form>
+                        <form method="post" action="{% url 'delivery:proxy_delete' p.pk %}" data-confirm="Remove this proxy?">
+                            {% csrf_token %}<button class="btn btn-danger btn-sm">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="empty-state">No proxies yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card section-gap">
+    <div class="card-header"><h3>Recent assignments</h3></div>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Order</th><th>Account</th><th>Status</th><th>Error</th><th>When</th></tr></thead>
+            <tbody>
+                {% for x in assignments %}
+                <tr>
+                    <td>{{ x.order.order_number }}</td>
+                    <td>{{ x.account.email }}</td>
+                    <td><span class="badge badge-{{ x.status }}">{{ x.get_status_display }}</span></td>
+                    <td><small class="muted">{{ x.last_error|truncatechars:70 }}</small></td>
+                    <td>{{ x.created_at|date:"d M H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="empty-state">Nothing dispatched yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3>Live log</h3></div>
+    <div class="table-wrap">
+        <table class="table"><tbody id="logRows">
+            {% for l in logs %}
+            <tr><td>{{ l.created_at|date:"d M H:i:s" }}</td><td>{{ l.level }}</td><td>{{ l.message|truncatechars:120 }}</td></tr>
+            {% empty %}
+            <tr><td class="empty-state">No log entries.</td></tr>
+            {% endfor %}
+        </tbody></table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function show(html) {
+    var box = document.getElementById("probeBox");
+    if (!box) {
+        box = document.createElement("div");
+        box.id = "probeBox";
+        box.className = "alert alert-info";
+        document.querySelector(".content").prepend(box);
+    }
+    box.textContent = html;
+}
+function checkIp(pk) {
+    show("Checking IP...");
+    fetch("/delivery/accounts/" + pk + "/ip/").then(function (r) { return r.json(); })
+        .then(function (d) { show(d.account + " -> " + d.ip); })
+        .catch(function () { show("IP check failed."); });
+}
+function checkLogin(pk) {
+    show("Testing login (headless, ~30s)...");
+    fetch("/delivery/accounts/" + pk + "/login/").then(function (r) { return r.json(); })
+        .then(function (d) { show(d.account + " -> " + d.result); })
+        .catch(function () { show("Login test failed."); });
+}
+function pollLogs() {
+    fetch("{% url 'delivery:logs_json' %}").then(function (r) { return r.json(); }).then(function (d) {
+        var body = document.getElementById("logRows");
+        body.innerHTML = "";
+        d.rows.forEach(function (row) {
+            var tr = document.createElement("tr");
+            [row.at, row.level, row.message].forEach(function (v) {
+                var td = document.createElement("td");
+                td.textContent = v;
+                tr.appendChild(td);
+            });
+            body.appendChild(tr);
+        });
+    }).catch(function () {});
+}
+pollLogs();
+setInterval(pollLogs, 5000);
+</script>
+{% endblock %}

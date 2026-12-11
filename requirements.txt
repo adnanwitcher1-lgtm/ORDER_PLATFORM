@@ -10,3 +10,4 @@ redis>=5.0            # optional: only if you run checks with Celery
 gunicorn>=22.0        # production web server
 whitenoise>=6.6       # serves static files in production
 psycopg[binary]>=3.1  # PostgreSQL driver (production)
+playwright>=1.47      # subscriber delivery (browser automation)

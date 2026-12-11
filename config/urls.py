@@ -11,6 +11,7 @@ urlpatterns = [
     path("google-accounts/", include("googleaccounts.urls")),
     path("notifications/", include("notifications.urls")),
     path("reports/", include("reports.urls")),
+    path("delivery/", include("delivery.urls")),
     path("portal/", include("portal.urls")),
     path("", include("core.urls")),
 ]

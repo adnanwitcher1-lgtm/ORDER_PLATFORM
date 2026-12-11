@@ -105,6 +105,13 @@ chown "$APP_USER":"$APP_USER" "$APP_DIR/.env"
 echo "==> Python environment"
 sudo -u "$APP_USER" bash -c "cd $APP_DIR && python3 -m venv venv && venv/bin/pip install -q --upgrade pip && venv/bin/pip install -q -r requirements.txt"
 
+echo "==> Playwright + Chromium"
+# System libraries need root (apt-get), so install-deps runs as root.
+cd "$APP_DIR" && "$APP_DIR/venv/bin/playwright" install-deps chromium
+# The browser itself is installed for the app user (goes to ~/.cache/ms-playwright).
+sudo -u "$APP_USER" bash -c "cd $APP_DIR && venv/bin/playwright install chromium"
+sudo -u "$APP_USER" bash -c "cd $APP_DIR && mkdir -p profiles"
+
 echo "==> Database tables and static files"
 sudo -u "$APP_USER" bash -c "cd $APP_DIR && mkdir -p backups && venv/bin/python manage.py migrate --noinput && venv/bin/python manage.py createcachetable && venv/bin/python manage.py collectstatic --noinput"
 

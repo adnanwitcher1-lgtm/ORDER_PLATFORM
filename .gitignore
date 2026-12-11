@@ -1,11 +1,16 @@
 .env
 db.sqlite3
+db.sqlite3.bak
 backups/
+profiles/
 venv/
 __pycache__/
 *.pyc
 staticfiles/
+All details.zip
+extract_to_txt.py
+fix_*.py
+wire_portal.py
 
 # real keys for the server (never commit)
 deploy/env.production
-staticfiles/

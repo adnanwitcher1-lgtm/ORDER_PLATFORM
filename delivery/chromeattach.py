@@ -1,0 +1,93 @@
+import os
+import socket
+import subprocess
+import time
+from pathlib import Path
+
+CHROME_PATHS = [
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+]
+
+LOCK_FILES = ("SingletonLock", "SingletonCookie", "SingletonSocket", "lockfile")
+
+
+def chrome_path():
+    for path in CHROME_PATHS:
+        if Path(path).exists():
+            return path
+    return None
+
+
+def port_open(port):
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _clear_locks(profile_dir):
+    for name in LOCK_FILES:
+        target = Path(profile_dir) / name
+        try:
+            if target.exists() or target.is_symlink():
+                target.unlink()
+        except OSError:
+            pass
+
+
+def launch(profile_dir, port, url="https://accounts.google.com/", proxy=None):
+    exe = chrome_path()
+    if not exe:
+        raise RuntimeError("Chrome nahi mila - normal Chrome install karo.")
+    Path(profile_dir).mkdir(parents=True, exist_ok=True)
+    _clear_locks(profile_dir)
+
+    args = [
+        exe,
+        f"--remote-debugging-port={port}",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-allow-origins=*",
+        f"--user-data-dir={profile_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-session-crashed-bubble",
+        "--ignore-certificate-errors",
+    ]
+    if proxy is not None:
+        server = f"{proxy.protocol}://{proxy.host}:{proxy.port}"
+        args.append(f"--proxy-server={server}")
+        args.append("--proxy-bypass-list=<-loopback>")
+
+    args.append(url)
+
+    log = Path(profile_dir) / "chrome.log"
+    handle = open(log, "wb")
+    return subprocess.Popen(args, stdout=handle, stderr=handle)
+
+
+def wait_port(port, timeout=35):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if port_open(port):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def log_text(profile_dir, limit=600):
+    try:
+        return (Path(profile_dir) / "chrome.log").read_text(errors="ignore")[-limit:]
+    except OSError:
+        return ""
+
+
+def kill(proc):
+    if proc is None:
+        return
+    try:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=20)
+    except Exception:
+        try:
+            proc.terminate()
+        except Exception:
+            pass

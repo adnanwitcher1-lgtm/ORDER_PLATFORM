@@ -12,7 +12,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import sys
 from pathlib import Path
-from decouple import config
 from decouple import Csv, config
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -40,15 +39,16 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     "accounts",
+    "ytchannels",
+    "delivery",
     "core",
     "customers",
-    "ytchannels",
-     "orders",
-     "googleaccounts",
-     "notifications",
-     "reports",
-     "audit",
-     "portal",
+    "orders",
+    "googleaccounts",
+    "notifications",
+    "reports",
+    "audit",
+    "portal",
 ]
 
 MIDDLEWARE = [
@@ -174,6 +174,8 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULE = {
     # Every 5 minutes only the orders whose check time has arrived are picked up
     "check-due-orders": {"task": "orders.tasks.check_due_orders", "schedule": 300.0},
+    # Every 30 seconds the delivery engine looks for pending assignments
+    "delivery-dispatch": {"task": "delivery.tasks.dispatch_tick", "schedule": 30.0},
 }
 # ---------- Security ----------
 from django.core.exceptions import ImproperlyConfigured  # noqa: E402
@@ -249,7 +251,6 @@ EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default="Order Platform <no-reply@example.com>")
 
-# ---------- Client portal ----------
 PORTAL_SHOW_ETA = config("PORTAL_SHOW_ETA", default=True, cast=bool)
 
 # ---------- Two-factor authentication ----------
@@ -272,3 +273,9 @@ WHATSAPP_PHONE_NUMBER_ID = config("WHATSAPP_PHONE_NUMBER_ID", default="")
 WHATSAPP_TEMPLATE_NAME = config("WHATSAPP_TEMPLATE_NAME", default="weekly_progress_report")
 WHATSAPP_TEMPLATE_LANG = config("WHATSAPP_TEMPLATE_LANG", default="en")
 WHATSAPP_API_VERSION = config("WHATSAPP_API_VERSION", default="v21.0")
+
+# ---------- Subscriber delivery (logged-in Gmail pool) ----------
+DELIVERY_HEADLESS = config("DELIVERY_HEADLESS", default=True, cast=bool)
+DELIVERY_PROFILES_DIR = config("DELIVERY_PROFILES_DIR", default=str(BASE_DIR / "profiles"))
+TWOCAPTCHA_KEY = config("TWOCAPTCHA_KEY", default="")
+DELIVERY_UA_MAJOR = 159

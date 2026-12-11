@@ -27,19 +27,25 @@
             <span class="brand-text">Order Platform</span>
         </div>
 
-                <nav class="nav">
+        <nav class="nav">
             <a href="{% url 'core:dashboard' %}" class="nav-link {% if request.resolver_match.app_name == 'core' %}active{% endif %}">Dashboard</a>
             <a href="{% url 'customers:list' %}" class="nav-link {% if request.resolver_match.app_name == 'customers' %}active{% endif %}">Customers</a>
             <a href="{% url 'channels:list' %}" class="nav-link {% if request.resolver_match.app_name == 'channels' %}active{% endif %}">Channels</a>
             <a href="{% url 'orders:list' %}" class="nav-link {% if request.resolver_match.app_name == 'orders' %}active{% endif %}">Orders</a>
-                        {% if user.is_superuser or user.role == "manager" or user.role == "operator" or user.role == "auditor" %}
+            {% if user.is_superuser or user.role == "manager" or user.role == "operator" or user.role == "auditor" %}
             <a href="{% url 'google:list' %}" class="nav-link {% if request.resolver_match.app_name == 'google' %}active{% endif %}">Google Accounts</a>
             {% endif %}
-                        {% if user.is_superuser or user.role == "manager" or user.role == "sales" or user.role == "operator" or user.role == "auditor" %}
+            {% if user.is_superuser or user.role == "manager" or user.role == "operator" or user.role == "auditor" %}
+            <a href="{% url 'delivery:pool' %}" class="nav-link {% if request.resolver_match.url_name == 'pool' %}active{% endif %}">Subscriber Pool</a>
+            <a href="{% url 'delivery:quick' %}" class="nav-link {% if request.resolver_match.url_name == 'quick' %}active{% endif %}">Quick Subscribe</a>
+            <a href="{% url 'delivery:logins' %}" class="nav-link {% if request.resolver_match.url_name == 'logins' %}active{% endif %}">Logins</a>
+            <a href="{% url 'delivery:comments' %}" class="nav-link {% if request.resolver_match.url_name == 'comments' %}active{% endif %}">Comments</a>
+            {% endif %}
+            {% if user.is_superuser or user.role == "manager" or user.role == "sales" or user.role == "operator" or user.role == "auditor" %}
             <a href="{% url 'reports:index' %}" class="nav-link {% if request.resolver_match.app_name == 'reports' %}active{% endif %}">Reports</a>
             {% endif %}
             {% if user.is_superuser %}
-                            <a href="{% url 'core:settings' %}" class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">Settings</a>
+                <a href="{% url 'core:settings' %}" class="nav-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}">Settings</a>
                 <a href="{% url 'admin:index' %}" class="nav-link">Admin Panel</a>
             {% endif %}
         </nav>
@@ -53,7 +59,7 @@
                 <button type="button" class="theme-toggle" id="themeToggle" aria-label="Switch between light and dark theme" title="Switch theme">
                     <span class="icon-moon">&#127769;</span><span class="icon-sun">&#9728;&#65039;</span>
                 </button>
-                            <a href="{% url 'notifications:list' %}" class="bell" title="Notifications">
+                <a href="{% url 'notifications:list' %}" class="bell" title="Notifications">
                     <span>&#128276;</span>
                     {% if unread_notifications %}<span class="bell-count">{{ unread_notifications }}</span>{% endif %}
                 </a>
