@@ -277,5 +277,6 @@ WHATSAPP_API_VERSION = config("WHATSAPP_API_VERSION", default="v21.0")
 # ---------- Subscriber delivery (logged-in Gmail pool) ----------
 DELIVERY_HEADLESS = config("DELIVERY_HEADLESS", default=True, cast=bool)
 DELIVERY_PROFILES_DIR = config("DELIVERY_PROFILES_DIR", default=str(BASE_DIR / "profiles"))
+DELIVERY_CHANNEL = config("DELIVERY_CHANNEL", default="chrome")
 TWOCAPTCHA_KEY = config("TWOCAPTCHA_KEY", default="")
 DELIVERY_UA_MAJOR = 159
