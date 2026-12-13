@@ -14,3 +14,8 @@ wire_portal.py
 
 # real keys for the server (never commit)
 deploy/env.production
+push_prep.py
+.cache/
+.config/
+.local/
+diag_chrome.py

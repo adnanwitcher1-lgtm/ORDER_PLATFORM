@@ -1,4 +1,5 @@
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -8,6 +9,11 @@ CHROME_PATHS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/opt/google/chrome/chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
 ]
 
 LOCK_FILES = ("SingletonLock", "SingletonCookie", "SingletonSocket", "lockfile")
@@ -62,7 +68,9 @@ def launch(profile_dir, port, url="https://accounts.google.com/", proxy=None):
 
     log = Path(profile_dir) / "chrome.log"
     handle = open(log, "wb")
-    return subprocess.Popen(args, stdout=handle, stderr=handle)
+    return subprocess.Popen(
+        args, stdout=handle, stderr=handle, start_new_session=(os.name != "nt")
+    )
 
 
 def wait_port(port, timeout=35):
@@ -84,10 +92,22 @@ def log_text(profile_dir, limit=600):
 def kill(proc):
     if proc is None:
         return
-    try:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=20)
-    except Exception:
+    if os.name == "nt":
         try:
-            proc.terminate()
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=20)
+            return
         except Exception:
             pass
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            time.sleep(1.5)
+            if proc.poll() is None:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            return
+        except Exception:
+            pass
+    try:
+        proc.terminate()
+    except Exception:
+        pass
