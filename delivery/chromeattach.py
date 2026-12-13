@@ -58,6 +58,9 @@ def launch(profile_dir, port, url="https://accounts.google.com/", proxy=None):
         "--no-default-browser-check",
         "--disable-session-crashed-bubble",
         "--ignore-certificate-errors",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--password-store=basic",
     ]
     if proxy is not None:
         server = f"{proxy.protocol}://{proxy.host}:{proxy.port}"
