@@ -1,15 +1,22 @@
 import threading
 import time
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections
 
 from . import chromeattach
 from .models import SubscriberAccount
 
 _lock = threading.Lock()
 _states = {}
+_since = {}
 SESSION = ("SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID", "HSID", "SSID")
 WAIT = 600
+STALE_AFTER = WAIT + 90
+
+
+def _set(account_id, value):
+    _states[account_id] = value
+    _since[account_id] = time.time()
 
 
 def state(account_id):
@@ -22,9 +29,11 @@ def states():
 
 def start(account_id, base_dir):
     with _lock:
-        if _states.get(account_id) in ("starting", "waiting"):
+        current = _states.get(account_id)
+        age = time.time() - _since.get(account_id, 0)
+        if current in ("starting", "waiting") and age < STALE_AFTER:
             return False
-        _states[account_id] = "starting"
+        _set(account_id, "starting")
     threading.Thread(target=_run, args=(account_id, base_dir), daemon=True).start()
     return True
 
@@ -41,12 +50,12 @@ def _run(account_id, base_dir):
         if not chromeattach.port_open(port):
             proc = chromeattach.launch(profile, port, proxy=account.proxy)
         if not chromeattach.wait_port(port):
-            _states[account_id] = "failed"
+            _set(account_id, "failed")
             SubscriberAccount.objects.filter(pk=account_id).update(
                 status="needs_human", last_error="chrome login: port nahi khula")
             return
 
-        _states[account_id] = "waiting"
+        _set(account_id, "waiting")
 
         from playwright.sync_api import sync_playwright
 
@@ -67,20 +76,14 @@ def _run(account_id, base_dir):
 
         if ok:
             SubscriberAccount.objects.filter(pk=account_id).update(status="active", last_error="")
-            _states[account_id] = "done"
+            _set(account_id, "done")
         else:
             SubscriberAccount.objects.filter(pk=account_id).update(
                 status="needs_human", last_error="chrome login: timeout")
-            _states[account_id] = "failed"
+            _set(account_id, "failed")
     except Exception as exc:
         SubscriberAccount.objects.filter(pk=account_id).update(
             status="needs_human", last_error=f"chrome login: {str(exc)[:150]}")
-        _states[account_id] = "failed"
+        _set(account_id, "failed")
     finally:
         chromeattach.kill(proc)
-        time.sleep(1.5)
-        try:
-            chromeattach._clear_locks(profile)
-        except Exception:
-            pass
-        connection.close()
