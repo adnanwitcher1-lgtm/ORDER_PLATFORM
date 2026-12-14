@@ -97,6 +97,8 @@ document.getElementById("addRow").addEventListener("click", function () {
 });
 
 (function () {
+    var CSRF = "{{ csrf_token }}";
+    var CAN = {% if can_manage %}true{% else %}false{% endif %};
     function refresh() {
         fetch("{% url 'delivery:quick_status' %}").then(function (r) { return r.json(); }).then(function (d) {
             var box = document.getElementById("cards");
@@ -141,6 +143,21 @@ document.getElementById("addRow").addEventListener("click", function () {
                     tbody.appendChild(tr);
                 });
                 table.appendChild(tbody); body.appendChild(table);
+                if (CAN && c.status === "running") {
+                    var form = document.createElement("form");
+                    form.method = "post";
+                    form.action = "/delivery/quick/" + c.id + "/cancel/";
+                    var token = document.createElement("input");
+                    token.type = "hidden";
+                    token.name = "csrfmiddlewaretoken";
+                    token.value = CSRF;
+                    form.appendChild(token);
+                    var cancelBtn = document.createElement("button");
+                    cancelBtn.className = "btn btn-danger btn-sm";
+                    cancelBtn.textContent = "Cancel";
+                    form.appendChild(cancelBtn);
+                    body.appendChild(form);
+                }
                 card.appendChild(body);
                 box.appendChild(card);
             });
