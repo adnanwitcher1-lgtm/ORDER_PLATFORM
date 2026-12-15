@@ -5,10 +5,10 @@ from django.core.management.base import BaseCommand, CommandError
 from delivery import chromeattach
 from delivery.models import SubscriberAccount
 
-SIGNED_OUT = (
-    "a[href*='accounts.google.com/ServiceLogin']",
-    "ytd-button-renderer a[href*='ServiceLogin']",
-)
+LOGIN_URL = "https://accounts.google.com/"
+AUTH_COOKIES = {"SID", "SAPISID", "APISID", "HSID", "SSID",
+                "__Secure-1PSID", "__Secure-3PSID"}
+
 
 class Command(BaseCommand):
     help = "delivery_chrome_login ACCOUNT_ID"
@@ -37,10 +37,8 @@ class Command(BaseCommand):
                     f"Chrome proxy login maange to ye daalo -> user: {proxy.username}  pass: {proxy.get_password()}"
                 ))
 
-        self.stdout.write(self.style.WARNING(
-            "Chrome khul raha hai. Ismein login karo: email, password, captcha/phone jo bhi aaye."
-        ))
         if not chromeattach.port_open(port):
+            self.stdout.write(self.style.WARNING("Chrome khul raha hai."))
             chromeattach.launch(profile, port, proxy=proxy)
 
         if not chromeattach.wait_port(port, 35):
@@ -48,12 +46,8 @@ class Command(BaseCommand):
             detail = chromeattach.log_text(profile)
             if detail:
                 self.stdout.write(detail)
-            self.stdout.write(self.style.WARNING(
-                "Sab Chrome windows band karke dobara chalao."
-            ))
+            self.stdout.write(self.style.WARNING("Sab Chrome windows band karke dobara chalao."))
             return
-
-        input("Login mukammal kar ke ENTER dabao... ")
 
         from playwright.sync_api import sync_playwright
 
@@ -61,17 +55,39 @@ class Command(BaseCommand):
             browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
             context = browser.contexts[0]
             page = context.pages[0] if context.pages else context.new_page()
-            page.goto("https://www.youtube.com/", wait_until="domcontentloaded", timeout=90_000)
-            page.wait_for_timeout(4000)
 
-            signed_out = any(page.locator(x).first.count() for x in SIGNED_OUT)
+            # attach hua ho tab bhi login page par le jao
+            if "accounts.google.com" not in page.url:
+                try:
+                    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=90_000)
+                except Exception as exc:
+                    self.stdout.write(self.style.ERROR(f"Login page khula hi nahi: {exc}"))
+                    self.stdout.write(chromeattach.log_text(profile))
+                    browser.close()
+                    return
+
+            self.stdout.write(self.style.WARNING(
+                "VNC mein login poora karo (email, password, captcha/phone). "
+                "myaccount.google.com khul jaye tab hi ENTER dabao."
+            ))
+            input("Login mukammal kar ke ENTER dabao... ")
+
+            cookies = context.cookies()
+            signed_in = any(
+                c["name"] in AUTH_COOKIES and c["domain"].endswith("google.com")
+                for c in cookies
+            )
             browser.close()
 
-        if signed_out:
-            self.stdout.write(self.style.ERROR("YouTube par signed out — login poora nahi hua."))
+        if not signed_in:
+            self.stdout.write(self.style.ERROR("Auth cookie nahi mili - login poora nahi hua."))
+            account.status = "needs_human"
+            account.last_error = "login incomplete (no auth cookie)"
+            account.save(update_fields=["status", "last_error"])
             return
 
         account.status = "active"
         account.last_error = ""
         account.save(update_fields=["status", "last_error"])
-        self.stdout.write(self.style.SUCCESS("Login confirm, profile save ho gaya."))
+        self.stdout.write(self.style.SUCCESS("Login confirm (auth cookie mil gayi), profile save ho gaya."))
+        chromeattach.kill_profile(profile)

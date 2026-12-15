@@ -86,4 +86,8 @@ def _run(account_id, base_dir):
             status="needs_human", last_error=f"chrome login: {str(exc)[:150]}")
         _set(account_id, "failed")
     finally:
+        try:
+            chromeattach.kill_profile(profile)
+        except Exception:
+            pass
         chromeattach.kill(proc)

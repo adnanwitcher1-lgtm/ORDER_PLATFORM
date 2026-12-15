@@ -114,3 +114,37 @@ def kill(proc):
         proc.terminate()
     except Exception:
         pass
+
+
+
+def profile_pids(profile_dir):
+    if os.name == "nt":
+        return []
+    try:
+        out = subprocess.run(
+            ["pgrep", "-f", f"user-data-dir={profile_dir}"],
+            capture_output=True, text=True, timeout=15,
+        ).stdout
+        return [int(x) for x in out.split() if x.isdigit()]
+    except Exception:
+        return []
+
+
+def kill_profile(profile_dir):
+    pids = profile_pids(profile_dir)
+    if not pids:
+        return 0
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.time() + 6
+    while time.time() < deadline and profile_pids(profile_dir):
+        time.sleep(0.4)
+    for pid in profile_pids(profile_dir):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    return len(pids)

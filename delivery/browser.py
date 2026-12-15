@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
 from django.conf import settings
 from playwright.sync_api import sync_playwright
-from . import fingerprint
+from . import chromeattach, fingerprint
 
 STEALTH = """
 Object.defineProperty(navigator, 'webdriver', { get: () => false });
@@ -219,6 +219,10 @@ class BrowserSession:
         return self
 
     def _launch(self, profile_dir, kwargs):
+        try:
+            chromeattach.kill_profile(profile_dir)
+        except Exception:
+            pass
         channel = getattr(settings, "DELIVERY_CHANNEL", "chrome")
         if channel:
             try:
